@@ -60,4 +60,4 @@ required-features = ["relay"]
 aws-lc-rs = {version = "=1.20.0", default-features = false, features = ["aws-lc-sys", "alloc"]}
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-aws-lc-browser = { git = "https://git.anuna.io/anuna-research/did-crdt.git", rev = "ba3bb2d08d04b742e8db86a791a0f47ebc085b91" }
+aws-lc-browser = { version = "=0.1.0", git = "https://git.anuna.io/anuna-research/did-crdt.git", rev = "ba3bb2d08d04b742e8db86a791a0f47ebc085b91" }
