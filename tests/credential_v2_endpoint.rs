@@ -32,8 +32,7 @@ fn claims() -> CredentialV2IntentClaims {
         CEREMONY,
         CredentialV2AccountProvenance::new([0x31; 32], [0x32; 32]),
         vec!["https://chat.anuna.io/selfsame/v2#chat-send".into()],
-        CredentialV2DeviceBinding::new(format!("did:key:z6Mk{}", "1".repeat(44)), [0x33; 32])
-            .unwrap(),
+        CredentialV2DeviceBinding::new(device_did_fixture(1), [0x33; 32]).unwrap(),
         CredentialV2Transition::NoTransition,
         OFFER_CORE,
     )
@@ -632,4 +631,15 @@ fn exchange(
     assert_eq!(sender.send(object), Ok(CredentialV2Advance::Advanced));
     assert_eq!(receiver.receive(object), Ok(CredentialV2Advance::Advanced));
     assert_eq!(sender.phase(), receiver.phase());
+}
+
+fn device_did_fixture(fill: u8) -> String {
+    let mut raw = [fill; 2594];
+    raw[..2].copy_from_slice(&[0x92, 0x24]);
+    let mut encoded = [0u8; 3543];
+    let size = bs58::encode(raw).onto(&mut encoded[..]).unwrap();
+    format!(
+        "did:key:z{}",
+        std::str::from_utf8(&encoded[..size]).unwrap()
+    )
 }

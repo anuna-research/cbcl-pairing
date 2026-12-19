@@ -73,7 +73,14 @@ impl CredentialV2Kind {
     /// Report whether this kind uses the fixed large arm.
     #[must_use]
     pub const fn is_large(self) -> bool {
-        matches!(self, Self::Offer | Self::Payload | Self::Receipt)
+        matches!(
+            self,
+            Self::Offer
+                | Self::ComparisonConfirmed
+                | Self::BindingConfirmed
+                | Self::Payload
+                | Self::Receipt
+        )
     }
 
     pub(super) fn from_number(value: u64) -> Result<Self, CredentialV2Error> {

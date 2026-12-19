@@ -975,7 +975,7 @@ fn decode_credential_claims(
         )?,
         origin: text_field(&allocator, "origin", 255, ProfileError::InvalidClaim)?,
         scope: text_field(&allocator, "scope", 255, ProfileError::InvalidClaim)?,
-        recipient: text_field(&claimant, "recipient", 255, ProfileError::InvalidClaim)?,
+        recipient: text_field(&claimant, "recipient", 4096, ProfileError::InvalidClaim)?,
     };
     validate_credential_claims(&result)?;
     Ok(result)
@@ -987,7 +987,7 @@ fn decode_credential_grant(input: &[u8]) -> Result<CredentialGrant, ProfileError
         application_id: text_field(&fields, "application-id", 255, ProfileError::InvalidPayload)?,
         origin: text_field(&fields, "origin", 255, ProfileError::InvalidPayload)?,
         scope: text_field(&fields, "scope", 255, ProfileError::InvalidPayload)?,
-        recipient: text_field(&fields, "recipient", 255, ProfileError::InvalidPayload)?,
+        recipient: text_field(&fields, "recipient", 4096, ProfileError::InvalidPayload)?,
         credential: bytes_field(&fields, "credential", 62_000, ProfileError::InvalidPayload)?,
     };
     validate_credential_claims(&CredentialIntentClaims {
@@ -1004,7 +1004,7 @@ fn validate_credential_claims(value: &CredentialIntentClaims) -> Result<(), Prof
     bounded_text(&value.application_id, 255).map_err(|_| ProfileError::InvalidClaim)?;
     canonical_https_origin(&value.origin).map_err(|_| ProfileError::InvalidClaim)?;
     bounded_text(&value.scope, 255).map_err(|_| ProfileError::InvalidClaim)?;
-    bounded_text(&value.recipient, 255).map_err(|_| ProfileError::InvalidClaim)
+    bounded_text(&value.recipient, 4096).map_err(|_| ProfileError::InvalidClaim)
 }
 
 fn credential_binding(value: &CredentialIntentClaims) -> Result<[u8; 32], ProfileError> {
