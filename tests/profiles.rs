@@ -235,7 +235,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
                 "/.forgejo/workflows/ci.yml"
             ))
             .as_slice(),
-            "e31997d508c85e084cb2318d8ce04edec05d46a4af620cc10817825ca13c50d7",
+            "9d028be6064ba3db8cc515c9476b79ad011f021d18055368561db99f9ad9272c",
         ),
     ] {
         assert_eq!(hex::encode(Sha256::digest(bytes)), expected);
