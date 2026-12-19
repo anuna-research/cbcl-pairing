@@ -224,7 +224,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
         ),
         (
             include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).as_slice(),
-            "c6d7943c2467982ff5cc4ad9720c18aab6d866ff35058cbaedd4c7f231b12302",
+            "7667c5e703f0b68339706c09075a65f3947e2a5b92ace59ea3e85e405e75890f",
         ),
         (
             include_bytes!(concat!(

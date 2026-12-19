@@ -74,10 +74,14 @@ impl CredentialV2DeviceBinding {
     }
 
     fn validate(&self) -> Result<(), CredentialV2Error> {
-        let Some(encoded) = self.device_did.strip_prefix("did:key:z6Mk") else {
+        let Some(encoded) = self.device_did.strip_prefix("did:key:z") else {
             return Err(CredentialV2Error::Schema);
         };
-        if self.device_did.len() != 56 || encoded.len() != 44 || !encoded.bytes().all(is_base58btc)
+        // Multicodec 0x1212 followed by the FIPS 204 public key.
+        let mut bytes = [0u8; 2594];
+        if encoded.len() != 3543
+            || bs58::decode(encoded).onto(&mut bytes[..]) != Ok(bytes.len())
+            || bytes[..2] != [0x92, 0x24]
         {
             return Err(CredentialV2Error::Schema);
         }
@@ -901,8 +905,4 @@ fn valid_room(value: &str) -> bool {
 
 fn room_array_octets(rooms: &[String]) -> usize {
     2 + rooms.iter().map(|room| room.len() + 2).sum::<usize>() + rooms.len().saturating_sub(1)
-}
-
-const fn is_base58btc(value: u8) -> bool {
-    matches!(value, b'1'..=b'9' | b'A'..=b'H' | b'J'..=b'N' | b'P'..=b'Z' | b'a'..=b'k' | b'm'..=b'z')
 }

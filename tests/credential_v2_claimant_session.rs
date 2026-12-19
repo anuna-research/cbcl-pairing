@@ -49,8 +49,7 @@ fn claims() -> CredentialV2IntentClaims {
         CEREMONY,
         CredentialV2AccountProvenance::new([0x75; 32], [0x76; 32]),
         vec!["https://chat.anuna.io/selfsame/v2#chat-send".into()],
-        CredentialV2DeviceBinding::new(format!("did:key:z6Mk{}", "1".repeat(44)), [0x77; 32])
-            .unwrap(),
+        CredentialV2DeviceBinding::new(device_did_fixture(1), [0x77; 32]).unwrap(),
         CredentialV2Transition::NoTransition,
         OFFER_CORE,
     )
@@ -763,4 +762,15 @@ fn claimant_completes_claim_cpace_and_finished_without_a_preapproval_checkpoint(
     let committed = claimant.commit_recovered_receipt(recovered).unwrap();
     assert_eq!(sent(&committed), vec![ClientMessage::Ack { peer_seq: 4 }]);
     assert!(!claimant.has_pending_recovered_receipt());
+}
+
+fn device_did_fixture(fill: u8) -> String {
+    let mut raw = [fill; 2594];
+    raw[..2].copy_from_slice(&[0x92, 0x24]);
+    let mut encoded = [0u8; 3543];
+    let size = bs58::encode(raw).onto(&mut encoded[..]).unwrap();
+    format!(
+        "did:key:z{}",
+        std::str::from_utf8(&encoded[..size]).unwrap()
+    )
 }
