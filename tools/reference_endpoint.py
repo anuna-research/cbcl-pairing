@@ -5,7 +5,12 @@ Uses Python cryptography for AES and @noble/post-quantum for ML-DSA-87. It does 
 import cbcl-pairing, cbcl-rs, or a CBOR/S-expression package.
 """
 
+import sys
 import hashlib
+
+# Only the randomized signatures are supplied. Noble verifies each against
+# the independently derived public key and canonical message.
+signatures = iter(sys.argv[1:])
 import hmac
 import json
 from pathlib import Path
@@ -60,7 +65,7 @@ def rfc9804(node):
 def ml_dsa_vector(seed, message=b""):
     output = subprocess.check_output(
         ["node", str(Path(__file__).with_name("vector-sign.mjs"))],
-        input=json.dumps([seed.hex(), message.hex()]).encode(),
+        input=json.dumps([seed.hex(), message.hex(), next(signatures, None) if message else None]).encode(),
     )
     return json.loads(output)
 
@@ -261,6 +266,7 @@ def main():
                      "bad_tag": classify_open(0, 0, 0, 0, bytes([cta[0] ^ 1]) + cta[1:], kab, iva, th),
                      "expired": "expired"}
     }
+    assert next(signatures, None) is None
     print(json.dumps(out, sort_keys=True, separators=(",", ":")))
 
 

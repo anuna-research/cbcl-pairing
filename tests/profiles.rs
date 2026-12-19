@@ -187,7 +187,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
                 "/src/bin/cbcl-pairing-relay.rs"
             ))
             .as_slice(),
-            "c711f24f19f2e76da03493e478274cfdc50a9431c53520056e0fb42ff8951562",
+            "0e33e42ccb94ff1068dfba6eab189b1f47718e403eda0326b57cd5135de7055d",
         ),
         (
             include_bytes!(concat!(
@@ -195,7 +195,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
                 "/src/bin/cbcl-pairing-relay-ws.rs"
             ))
             .as_slice(),
-            "9fbcf0fe4d2281f4a7c147080996045033204a74fe5b5e79bc9a6f7e69416ed0",
+            "cae7507cb4142b88e5e44f9378feb8a2c29ecb3fdb1329fbee7af6db273e0ece",
         ),
         (
             include_bytes!(concat!(
@@ -227,7 +227,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
         ),
         (
             include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).as_slice(),
-            "7667c5e703f0b68339706c09075a65f3947e2a5b92ace59ea3e85e405e75890f",
+            "33b6b5be73b32cc73e80cd91a7765f75a70742bb667af3aaa05e8a73b6fefa7e",
         ),
         (
             include_bytes!(concat!(

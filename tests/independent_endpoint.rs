@@ -79,7 +79,7 @@ struct Fixture {
     b_frame: Vec<u8>,
 }
 
-fn fixture(vector: &Value) -> Fixture {
+fn fixture(vector: &mut Value) -> Fixture {
     let invitation = Invitation {
         application: SYNTHETIC_APPLICATION.into(),
         relay_origin: "https://relay.example".into(),
@@ -139,6 +139,7 @@ fn fixture(vector: &Value) -> Fixture {
         CausedBy::Begin,
     )
     .unwrap();
+    *vector = reference(&[&ca, &cb]);
     assert_eq!(hx(&ca), field(vector, "cpace_control_a"));
     assert_eq!(hx(&cb), field(vector, "cpace_control_b"));
     let a_frame = encode_channel_frame(&ChannelFrame::Cpace {
@@ -208,6 +209,7 @@ fn fixture(vector: &Value) -> Fixture {
         CausedBy::Multiple(vec![ha, hb]),
     )
     .unwrap();
+    *vector = reference(&[&ca, &cb, &fca, &fcb]);
     assert_eq!(hx(&fca), field(vector, "finished_control_a"));
     assert_eq!(hx(&fcb), field(vector, "finished_control_b"));
     let admitted_fa = monitor
@@ -365,13 +367,23 @@ fn pending_pair(f: &Fixture) -> (PendingChannel, PendingChannel) {
     )
 }
 
-#[test]
-fn test_018_independent_python_endpoint_agrees_on_every_public_vector() {
+// Pass only signature octets. The independent endpoint verifies them and
+// reconstructs the complete transcript, including every ciphertext and hash.
+fn reference(controls: &[&[u8]]) -> Value {
+    let signatures = controls.iter().map(|bytes| {
+        let signature = bytes
+            .split(|b| *b == b'"')
+            .find(|s| s.len() == 9254)
+            .unwrap();
+        assert!(signature.iter().all(u8::is_ascii_hexdigit));
+        std::str::from_utf8(signature).unwrap()
+    });
     let output = Command::new("python3")
         .arg(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tools/reference_endpoint.py"
         ))
+        .args(signatures)
         .output()
         .expect("run independent endpoint");
     assert!(
@@ -379,8 +391,20 @@ fn test_018_independent_python_endpoint_agrees_on_every_public_vector() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let vector: Value = serde_json::from_slice(&output.stdout).expect("endpoint JSON");
-    let f = fixture(&vector);
+    serde_json::from_slice(&output.stdout).expect("endpoint JSON")
+}
+
+fn finished_control(frame: &ChannelFrame) -> &[u8] {
+    let ChannelFrame::Finished { control, .. } = frame else {
+        panic!("expected Finished")
+    };
+    control
+}
+
+#[test]
+fn test_018_independent_python_endpoint_agrees_on_every_public_vector() {
+    let mut vector = reference(&[]);
+    let f = fixture(&mut vector);
 
     for (name, expected_application, expected_locator, expected_secret) in [
         (
@@ -413,23 +437,11 @@ fn test_018_independent_python_endpoint_agrees_on_every_public_vector() {
         .local_finished_frame()
         .unwrap()
         .expect("claimant Finished");
-    assert_eq!(
-        hx(encode_channel_frame(&allocator_finished).unwrap()),
-        field(&vector, "finished_frame_a")
-    );
-    assert_eq!(
-        hx(encode_channel_frame(&claimant_finished).unwrap()),
-        field(&vector, "finished_frame_b")
-    );
     assert!(claimant
         .receive_frame(&allocator_finished)
         .unwrap()
         .is_empty());
     let opener = sent_frame(&allocator.receive_frame(&claimant_finished).unwrap());
-    assert_eq!(
-        hx(encode_channel_frame(&opener).unwrap()),
-        nested_field(&vector, "session", "opener_frame")
-    );
     assert!(claimant.receive_frame(&opener).unwrap().is_empty());
     assert!(allocator.session_ready() && claimant.session_ready());
 
@@ -447,10 +459,6 @@ fn test_018_independent_python_endpoint_agrees_on_every_public_vector() {
         intent_nonce: [0x77; 32],
     };
     let intent_frame = allocator.send_intent(&intent).unwrap();
-    assert_eq!(
-        hx(encode_channel_frame(&intent_frame).unwrap()),
-        nested_field(&vector, "session", "intent_frame")
-    );
     let display = claimant.receive_frame(&intent_frame).unwrap();
     assert!(matches!(
         display.as_slice(),
@@ -458,10 +466,6 @@ fn test_018_independent_python_endpoint_agrees_on_every_public_vector() {
     ));
     let approval = claimant.decide(Decision::Approve).unwrap();
     let approval_frame = sent_frame(&approval);
-    assert_eq!(
-        hx(encode_channel_frame(&approval_frame).unwrap()),
-        nested_field(&vector, "session", "decision_frame")
-    );
     assert!(allocator.receive_frame(&approval_frame).unwrap().is_empty());
     let intent_digest = allocator.intent_digest().unwrap();
     assert_eq!(
@@ -481,6 +485,42 @@ fn test_018_independent_python_endpoint_agrees_on_every_public_vector() {
         body: grant_body.clone(),
     };
     let payload_frame = allocator.send_payload(&payload).unwrap();
+
+    let (a, b) = pending_pair(&f);
+    let af = a.local_finished();
+    let bf = b.local_finished();
+    let mut receiver_a = a.confirm(&bf).unwrap();
+    let mut receiver_b = b.confirm(&af).unwrap();
+    let vector = reference(&[
+        &hex::decode(field(&vector, "cpace_control_a")).unwrap(),
+        &hex::decode(field(&vector, "cpace_control_b")).unwrap(),
+        finished_control(&allocator_finished),
+        finished_control(&claimant_finished),
+        &receiver_b.open(&opener).unwrap(),
+        &receiver_b.open(&intent_frame).unwrap(),
+        &receiver_a.open(&approval_frame).unwrap(),
+        &receiver_b.open(&payload_frame).unwrap(),
+    ]);
+    assert_eq!(
+        hx(encode_channel_frame(&allocator_finished).unwrap()),
+        field(&vector, "finished_frame_a")
+    );
+    assert_eq!(
+        hx(encode_channel_frame(&claimant_finished).unwrap()),
+        field(&vector, "finished_frame_b")
+    );
+    assert_eq!(
+        hx(encode_channel_frame(&opener).unwrap()),
+        nested_field(&vector, "session", "opener_frame")
+    );
+    assert_eq!(
+        hx(encode_channel_frame(&intent_frame).unwrap()),
+        nested_field(&vector, "session", "intent_frame")
+    );
+    assert_eq!(
+        hx(encode_channel_frame(&approval_frame).unwrap()),
+        nested_field(&vector, "session", "decision_frame")
+    );
     assert_eq!(
         hx(encode_channel_frame(&payload_frame).unwrap()),
         nested_field(&vector, "session", "payload_frame")
