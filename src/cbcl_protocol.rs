@@ -19,9 +19,8 @@ use cbcl_core::r6::r6_instantiated_violations;
 use cbcl_core::role::{parse_wrapper_cast, AgentKey, Cast, Endpoint};
 use cbcl_core::sexpr::{Atom, SExpr};
 use cbcl_core::store::{ContentHash, MessageStore, ThreadId, ThreadedMessageStore};
-use ml_dsa::{Keypair, MlDsa87, Signer as _, Verifier as _};
-type SigningKey = ml_dsa::SigningKey<MlDsa87>;
-type VerifyingKey = ml_dsa::VerifyingKey<MlDsa87>;
+#[path = "mldsa.rs"]
+mod mldsa;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -179,17 +178,17 @@ impl CeremonyKeyId {
 ///
 /// The wrapped `ml-dsa` key is zeroized on drop by its enabled
 /// `zeroize` feature. This type deliberately has no `Clone` or `Debug`.
-pub struct CeremonySigningKey(SigningKey);
+pub struct CeremonySigningKey(mldsa::SigningKey);
 
 impl CeremonySigningKey {
     /// Construct a ceremony key from exactly 32 shell-supplied secret bytes.
     pub fn from_secret(secret: [u8; 32]) -> Result<Self, ProtocolError> {
-        Ok(Self(SigningKey::from_seed((&secret).into())))
+        Ok(Self(mldsa::from_seed(&secret)))
     }
 
     /// Return the canonical public key identifier.
     pub fn key_id(&self) -> CeremonyKeyId {
-        CeremonyKeyId::from_public_key(self.0.verifying_key().encode().into())
+        CeremonyKeyId::from_public_key(mldsa::public(&self.0))
             .expect("an ML-DSA-87 signing key always has a valid public key")
     }
 
@@ -200,7 +199,7 @@ impl CeremonySigningKey {
     /// is 9254 lowercase hexadecimal characters.
     pub fn sign_message(&self, inner: Message) -> Result<Message, ProtocolError> {
         let preimage = canonical_encode(&SExpr::from(&inner));
-        let signature = self.0.sign(&preimage).encode();
+        let signature = mldsa::sign(&self.0, &preimage);
         Ok(Message::Wrapped {
             wrapper: WrapperType::Signed,
             params: vec![
@@ -736,7 +735,7 @@ struct VerifiedControl {
     content_hash: String,
 }
 
-struct PublicVerifier(VerifyingKey);
+struct PublicVerifier(mldsa::PublicKey);
 
 impl CbclSigner for PublicVerifier {
     fn sign(&self, _data: &[u8]) -> Vec<u8> {
@@ -744,10 +743,7 @@ impl CbclSigner for PublicVerifier {
     }
 
     fn verify(&self, data: &[u8], sig: &[u8]) -> bool {
-        let Ok(signature) = ml_dsa::Signature::<MlDsa87>::try_from(sig) else {
-            return false;
-        };
-        self.0.verify(data, &signature).is_ok()
+        mldsa::verify(&self.0, data, sig)
     }
 }
 
@@ -797,7 +793,7 @@ fn recognise_signed_control(
     };
     let signer = CeremonyKeyId::parse(key)?;
     let signature = decode_lower_hex::<4627>(signature_hex).ok_or(ProtocolError::Signature)?;
-    let verifying_key = VerifyingKey::decode((&signer.public_key_bytes()?).into());
+    let verifying_key = signer.public_key_bytes()?;
     let preimage = canonical_encode(&SExpr::from(inner.as_ref()));
     verify_with_discipline(
         SignatureDiscipline::V1Full,
