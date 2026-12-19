@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Dependency-independent SPEC-072 endpoint vector implementation.
 
-Uses only Python's standard library plus cryptography primitives. It does not
+Uses Python cryptography for AES and @noble/post-quantum for ML-DSA-87. It does not
 import cbcl-pairing, cbcl-rs, or a CBOR/S-expression package.
 """
 
 import hashlib
 import hmac
 import json
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from pathlib import Path
+import subprocess
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
@@ -57,12 +57,17 @@ def rfc9804(node):
     return str(len(raw)).encode() + b":" + raw
 
 
+def ml_dsa_vector(seed, message=b""):
+    output = subprocess.check_output(
+        ["node", str(Path(__file__).with_name("vector-sign.mjs"))],
+        input=json.dumps([seed.hex(), message.hex()]).encode(),
+    )
+    return json.loads(output)
+
+
 def signed_node(seed, inner):
-    private = Ed25519PrivateKey.from_private_bytes(seed)
-    public = private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    signature = private.sign(rfc9804(inner)).hex()
-    outer = [sym("signed"), sym("@ed25519:" + public.hex()), string(signature), inner]
-    private.public_key().verify(bytes.fromhex(signature), rfc9804(inner))
+    public, signature = ml_dsa_vector(seed, rfc9804(inner))
+    outer = [sym("signed"), sym("@ml-dsa-87:" + public), string(signature), inner]
     return outer, sexpr_text(outer).encode(), "sha256:" + hashlib.sha256(rfc9804(outer)).hexdigest()
 
 
@@ -82,9 +87,8 @@ def signed_control(seed, perf, ceremony, body, causes):
 
 
 def key_id(seed):
-    private = Ed25519PrivateKey.from_private_bytes(seed)
-    public = private.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    return "@ed25519:" + public.hex()
+    public, _ = ml_dsa_vector(seed)
+    return "@ml-dsa-87:" + public
 
 
 def session_opener(allocator_seed, claimant_seed, ceremony):

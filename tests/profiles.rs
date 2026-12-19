@@ -203,7 +203,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
                 "/schemas/pairing-v1.cddl"
             ))
             .as_slice(),
-            "0dc60fe2c29a7e4fc967b2f875222984e4cdefcb57988c5ec5b163384a3b5964",
+            "3bf1a2354a8f9a68b7a445ca49bd1dd10b99600d4b388bcc95d00e6b7dcb9b97",
         ),
         (
             include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/mailbox.rs")).as_slice(),
@@ -227,7 +227,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
         ),
         (
             include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).as_slice(),
-            "106237bfde7e9779082a1ad49f97420e80c7f02ee6a7d8e955cd8504efc82d57",
+            "c6d7943c2467982ff5cc4ad9720c18aab6d866ff35058cbaedd4c7f231b12302",
         ),
         (
             include_bytes!(concat!(
@@ -235,7 +235,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
                 "/.forgejo/workflows/ci.yml"
             ))
             .as_slice(),
-            "a359bb4b0acd7c9af5c77d70c0cc946212e06e4f0e439df8b0c44a98988d2c45",
+            "e31997d508c85e084cb2318d8ce04edec05d46a4af620cc10817825ca13c50d7",
         ),
     ] {
         assert_eq!(hex::encode(Sha256::digest(bytes)), expected);
