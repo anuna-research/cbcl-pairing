@@ -19,7 +19,9 @@ use cbcl_core::r6::r6_instantiated_violations;
 use cbcl_core::role::{parse_wrapper_cast, AgentKey, Cast, Endpoint};
 use cbcl_core::sexpr::{Atom, SExpr};
 use cbcl_core::store::{ContentHash, MessageStore, ThreadId, ThreadedMessageStore};
-use ed25519_dalek::{Signature, SigningKey, VerifyingKey};
+use ml_dsa::{Keypair, MlDsa87, Signer as _, Verifier as _};
+type SigningKey = ml_dsa::SigningKey<MlDsa87>;
+type VerifyingKey = ml_dsa::VerifyingKey<MlDsa87>;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -29,10 +31,10 @@ use crate::{
     SESSION_DIALECT_HASH, SESSION_DIALECT_SOURCE, SESSION_SOURCE_SHA256,
 };
 
-const MAX_CONTROL_OCTETS: usize = 2_048;
+const MAX_CONTROL_OCTETS: usize = 32_768;
 const MAX_CONTROL_DEPTH: usize = 8;
 const MAX_ADJACENT_BODY_OCTETS: usize = 65_536;
-const KEY_PREFIX: &str = "@ed25519:";
+const KEY_PREFIX: &str = "@ml-dsa-87:";
 const SHA256_PREFIX: &str = "sha256:";
 
 /// A participant's fixed role in one pairing ceremony.
@@ -137,36 +139,34 @@ impl From<VerificationResult> for ProtocolVerdict {
     }
 }
 
-/// Public Ed25519 key identifier used by CBCL role casts.
+/// Public ML-DSA-87 key identifier used by CBCL role casts.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct CeremonyKeyId(String);
 
 impl CeremonyKeyId {
-    /// Parse the exact `@ed25519:<64 lowercase hex>` ceremony-key spelling.
+    /// Parse the exact `@ml-dsa-87:<5184 lowercase hex>` ceremony-key spelling.
     pub fn parse(value: &str) -> Result<Self, ProtocolError> {
         let hex = value
             .strip_prefix(KEY_PREFIX)
             .ok_or(ProtocolError::Signature)?;
-        let bytes = decode_lower_hex::<32>(hex).ok_or(ProtocolError::Signature)?;
-        VerifyingKey::from_bytes(&bytes).map_err(|_| ProtocolError::Signature)?;
+        decode_lower_hex::<2592>(hex).ok_or(ProtocolError::Signature)?;
         Ok(Self(value.into()))
     }
 
-    /// Construct the canonical identifier for a raw Ed25519 public key.
-    pub fn from_public_key(public_key: [u8; 32]) -> Result<Self, ProtocolError> {
-        VerifyingKey::from_bytes(&public_key).map_err(|_| ProtocolError::Signature)?;
+    /// Construct the canonical identifier for a raw ML-DSA-87 public key.
+    pub fn from_public_key(public_key: [u8; 2592]) -> Result<Self, ProtocolError> {
         Ok(Self(format!("{KEY_PREFIX}{}", lower_hex(&public_key))))
     }
 
-    /// Return the canonical `@ed25519:<lowercase-hex>` spelling.
+    /// Return the canonical `@ml-dsa-87:<lowercase-hex>` spelling.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
-    /// Return the raw 32-octet Ed25519 public key.
-    pub fn public_key_bytes(&self) -> Result<[u8; 32], ProtocolError> {
-        decode_lower_hex::<32>(
+    /// Return the raw 2592-octet ML-DSA-87 public key.
+    pub fn public_key_bytes(&self) -> Result<[u8; 2592], ProtocolError> {
+        decode_lower_hex::<2592>(
             self.0
                 .strip_prefix(KEY_PREFIX)
                 .ok_or(ProtocolError::Signature)?,
@@ -175,34 +175,32 @@ impl CeremonyKeyId {
     }
 }
 
-/// Ephemeral Ed25519 signing key for one ceremony.
+/// Ephemeral ML-DSA-87 signing key for one ceremony.
 ///
-/// The wrapped `ed25519-dalek` key is zeroized on drop by its enabled
+/// The wrapped `ml-dsa` key is zeroized on drop by its enabled
 /// `zeroize` feature. This type deliberately has no `Clone` or `Debug`.
 pub struct CeremonySigningKey(SigningKey);
 
 impl CeremonySigningKey {
     /// Construct a ceremony key from exactly 32 shell-supplied secret bytes.
     pub fn from_secret(secret: [u8; 32]) -> Result<Self, ProtocolError> {
-        Ok(Self(SigningKey::from_bytes(&secret)))
+        Ok(Self(SigningKey::from_seed((&secret).into())))
     }
 
     /// Return the canonical public key identifier.
     pub fn key_id(&self) -> CeremonyKeyId {
-        CeremonyKeyId::from_public_key(self.0.verifying_key().to_bytes())
-            .expect("an Ed25519 signing key always has a valid public key")
+        CeremonyKeyId::from_public_key(self.0.verifying_key().encode().into())
+            .expect("an ML-DSA-87 signing key always has a valid public key")
     }
 
     /// Wrap and sign one already-typed CBCL message.
     ///
     /// The signature uses CBCL's explicit v1/full discipline over the RFC
     /// 9804 canonical bytes of the inner message. The outer signature value
-    /// is 128 lowercase hexadecimal characters.
+    /// is 9254 lowercase hexadecimal characters.
     pub fn sign_message(&self, inner: Message) -> Result<Message, ProtocolError> {
-        use ed25519_dalek::Signer as _;
-
         let preimage = canonical_encode(&SExpr::from(&inner));
-        let signature = self.0.sign(&preimage).to_bytes();
+        let signature = self.0.sign(&preimage).encode();
         Ok(Message::Wrapped {
             wrapper: WrapperType::Signed,
             params: vec![
@@ -746,11 +744,10 @@ impl CbclSigner for PublicVerifier {
     }
 
     fn verify(&self, data: &[u8], sig: &[u8]) -> bool {
-        let Ok(signature_bytes) = <[u8; 64]>::try_from(sig) else {
+        let Ok(signature) = ml_dsa::Signature::<MlDsa87>::try_from(sig) else {
             return false;
         };
-        let signature = Signature::from_bytes(&signature_bytes);
-        self.0.verify_strict(data, &signature).is_ok()
+        self.0.verify(data, &signature).is_ok()
     }
 }
 
@@ -799,9 +796,8 @@ fn recognise_signed_control(
         return Err(ProtocolError::Signature);
     };
     let signer = CeremonyKeyId::parse(key)?;
-    let signature = decode_lower_hex::<64>(signature_hex).ok_or(ProtocolError::Signature)?;
-    let verifying_key = VerifyingKey::from_bytes(&signer.public_key_bytes()?)
-        .map_err(|_| ProtocolError::Signature)?;
+    let signature = decode_lower_hex::<4627>(signature_hex).ok_or(ProtocolError::Signature)?;
+    let verifying_key = VerifyingKey::decode((&signer.public_key_bytes()?).into());
     let preimage = canonical_encode(&SExpr::from(inner.as_ref()));
     verify_with_discipline(
         SignatureDiscipline::V1Full,
