@@ -34,6 +34,12 @@ jobs:
   rust:
     name: rust (${{ matrix.gate }})
     runs-on: ubuntu-latest
+    # Each gate has a disposable target directory. Skip incremental caches
+    # and debug symbols while retaining test assertions and overflow checks.
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
     strategy:
       fail-fast: false
       matrix:
