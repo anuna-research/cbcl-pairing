@@ -636,9 +636,7 @@ fn decode_relay(cursor: &mut ByteCursor<'_>) -> Result<CredentialV2RelayState, C
     };
     let cached_outbound = match cursor.byte()? {
         0 => None,
-        1 => Some(super::decode_frame(
-            cursor.length_prefixed(69_632)?,
-        )?),
+        1 => Some(super::decode_frame(cursor.length_prefixed(69_632)?)?),
         _ => return Err(CredentialV2Error::Schema),
     };
     if awaiting_ack != cached_outbound.is_some()
