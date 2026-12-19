@@ -86,35 +86,35 @@ jobs:
           case "${{ matrix.gate }}" in
             static)
               cargo fmt --check
-              cargo clippy --all-targets --all-features -- -D warnings
+              cargo clippy --locked --all-targets --all-features -- -D warnings
               ;;
             test-core)
-              cargo test --lib --all-features
+              cargo test --locked --lib --all-features
               for target in assurance_properties cbcl_protocol channel context \
                 cpace dialects endpoint profiles recognition; do
-                cargo test --all-features --test "$target"
+                cargo test --locked --all-features --test "$target"
               done
               ;;
             test-service)
               for target in limiter_observability mailbox relay_service \
                 relay_work_bounds storage; do
-                cargo test --all-features --test "$target"
+                cargo test --locked --all-features --test "$target"
               done
               ;;
             test-independent)
-              cargo test --all-features --test independent_endpoint
+              cargo test --locked --all-features --test independent_endpoint
               ;;
             test-relay-process)
-              cargo test --all-features --test relay_process
+              cargo test --locked --all-features --test relay_process
               ;;
             test-websocket)
-              cargo test --all-features --test websocket_process
+              cargo test --locked --all-features --test websocket_process
               ;;
             test-targets)
-              cargo test --bins --examples --all-features
+              cargo test --locked --bins --examples --all-features
               ;;
             recognition)
-              cargo test --release --test recognition \
+              cargo test --locked --release --test recognition \
                 test_023_maximum_adversarial_wire_message_has_bounded_recognition_work \
                 -- --exact
               ;;
