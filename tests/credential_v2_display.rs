@@ -31,7 +31,7 @@ fn transition() -> CredentialV2Transition {
 }
 
 fn peer_claims() -> CredentialV2IntentClaims {
-    let device_did = format!("did:key:z6Mk{}", "1".repeat(44));
+    let device_did = device_did_fixture(1);
     CredentialV2IntentClaims::new(
         "https://chat.anuna.io/selfsame/v2",
         "https://chat.anuna.io",
@@ -173,8 +173,7 @@ fn test_062_every_overlapping_peer_mismatch_refuses_before_verifier() {
         base.clone()
             .with_permissions(vec!["https://evil.example/selfsame/v2#chat-admin".into()]),
         base.clone().with_device_binding(
-            CredentialV2DeviceBinding::new(format!("did:key:z6Mk{}", "2".repeat(44)), [0xa3; 32])
-                .unwrap(),
+            CredentialV2DeviceBinding::new(device_did_fixture(2), [0xa3; 32]).unwrap(),
         ),
         base.clone()
             .with_transition(CredentialV2Transition::NoTransition),
@@ -317,4 +316,15 @@ fn ceremony_contact_is_truthful_and_cannot_be_supplied_by_peer_claims() {
             Err(CredentialV2Error::Profile)
         );
     }
+}
+
+fn device_did_fixture(fill: u8) -> String {
+    let mut raw = [fill; 2594];
+    raw[..2].copy_from_slice(&[0x92, 0x24]);
+    let mut encoded = [0u8; 3543];
+    let size = bs58::encode(raw).onto(&mut encoded[..]).unwrap();
+    format!(
+        "did:key:z{}",
+        std::str::from_utf8(&encoded[..size]).unwrap()
+    )
 }

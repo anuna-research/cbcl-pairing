@@ -99,8 +99,8 @@ fn test_020_ceremony_keys_sign_canonical_controls_and_detect_mutation() {
     assert!(ceremony
         .bytes()
         .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
-    assert!(allocator.key_id().as_str().starts_with("@ed25519:"));
-    assert_eq!(allocator.key_id().as_str().len(), 9 + 64);
+    assert!(allocator.key_id().as_str().starts_with("@ml-dsa-87:"));
+    assert_eq!(allocator.key_id().as_str().len(), 11 + 5184);
 
     let body = b"share";
     let control = build_bootstrap_control(
@@ -649,7 +649,7 @@ fn ceremony_identifier_must_be_exactly_sixty_four_lowercase_hex_digits() {
 
 #[test]
 fn control_encoding_accepts_the_maximum_length_and_refuses_one_octet_more() {
-    const MAX_CONTROL_OCTETS: usize = 2_048;
+    const MAX_CONTROL_OCTETS: usize = 32_768;
     let ceremony = ceremony_id(INVITATION);
 
     // Each additional padding character adds exactly one octet to the canonical

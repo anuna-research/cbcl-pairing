@@ -177,6 +177,8 @@ fn test_010_profiles_are_endpoint_local_and_describe_their_carriers() {
 
 #[test]
 fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
+    // Archive relay baseline includes delivery of retained allocator frames
+    // after the claimant is admitted, in sequence after the claim response.
     for (bytes, expected) in [
         (
             include_bytes!(concat!(
@@ -184,7 +186,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
                 "/src/bin/cbcl-pairing-relay.rs"
             ))
             .as_slice(),
-            "c711f24f19f2e76da03493e478274cfdc50a9431c53520056e0fb42ff8951562",
+            "0e33e42ccb94ff1068dfba6eab189b1f47718e403eda0326b57cd5135de7055d",
         ),
         (
             include_bytes!(concat!(
@@ -192,7 +194,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
                 "/src/bin/cbcl-pairing-relay-ws.rs"
             ))
             .as_slice(),
-            "9fbcf0fe4d2281f4a7c147080996045033204a74fe5b5e79bc9a6f7e69416ed0",
+            "cae7507cb4142b88e5e44f9378feb8a2c29ecb3fdb1329fbee7af6db273e0ece",
         ),
         (
             include_bytes!(concat!(
@@ -200,7 +202,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
                 "/schemas/pairing-v1.cddl"
             ))
             .as_slice(),
-            "8d676f35c8a9fe67cd96efe3e6a79ec9e0dfcc23211beed0776fdd4716491d8f",
+            "eef2d7cb4ad1214559c51cd542e6c0cfcc2f3e9aed059fc5a3097ef552084882",
         ),
         (
             include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/mailbox.rs")).as_slice(),
@@ -224,7 +226,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
         ),
         (
             include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).as_slice(),
-            "ed323b8b1c38e71883b3115234f05718618eddd16b1df289a29f0979d1fa1b35",
+            "33b6b5be73b32cc73e80cd91a7765f75a70742bb667af3aaa05e8a73b6fefa7e",
         ),
         (
             include_bytes!(concat!(
@@ -232,7 +234,7 @@ fn test_010_synthetic_profile_leaves_relay_assets_byte_identical() {
                 "/.forgejo/workflows/ci.yml"
             ))
             .as_slice(),
-            "a359bb4b0acd7c9af5c77d70c0cc946212e06e4f0e439df8b0c44a98988d2c45",
+            "e31997d508c85e084cb2318d8ce04edec05d46a4af620cc10817825ca13c50d7",
         ),
     ] {
         assert_eq!(hex::encode(Sha256::digest(bytes)), expected);
