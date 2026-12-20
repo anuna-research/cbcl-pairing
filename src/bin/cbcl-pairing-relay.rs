@@ -372,7 +372,7 @@ fn random_values() -> Result<RelayRandomness, ()> {
     let nameplate = sample_nameplate(|| {
         let mut candidate = [0_u8; 4];
         getrandom::fill(&mut candidate).map_err(|_| ())?;
-        Ok(u32::from_be_bytes(candidate))
+        Ok::<_, ()>(u32::from_be_bytes(candidate))
     })?;
     Ok(RelayRandomness {
         mailbox_id,

@@ -1,0 +1,5 @@
+{
+  "name": "pairing-reference-vectors",
+  "private": true,
+  "dependencies": { "@noble/post-quantum": "0.8.0" }
+}

@@ -491,7 +491,7 @@ fn validate_receipt(
         entries,
         &ciborium::Value::Text("finalStatusDigest".into()),
     )?)?;
-    if !(1..=8_192).contains(&jws.len()) || !valid_compact_jws(jws) {
+    if !(1..=32_768).contains(&jws.len()) || !valid_compact_jws(jws) {
         return Err(CredentialV2Error::Schema);
     }
     Ok(())

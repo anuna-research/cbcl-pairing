@@ -18,7 +18,8 @@ const PROFILE: &str = "anuna.io/credential/v2";
 const OUTER_DOMAIN: &str = "cbcl-pairing-endpoint-checkpoint/v2";
 const KEY_INFO_DOMAIN: &str = "cbcl-pairing checkpoint key/v2";
 const INNER_DOMAIN: &[u8] = b"cbcl-pairing endpoint state/v2\0";
-const MAX_CIPHERTEXT: usize = 69_632;
+// Local sealed state includes a retained frame plus the ML-DSA device DID.
+const MAX_CIPHERTEXT: usize = 81_920;
 const MAX_PLAINTEXT: usize = MAX_CIPHERTEXT - 16;
 
 /// One-use nonce value populated only from shell CSPRNG output.
@@ -529,7 +530,7 @@ fn decode_inner(
         return Err(CredentialV2Error::Schema);
     }
     let side = number_side(cursor.byte()?)?;
-    let carrier_bytes = cursor.length_prefixed(MAX_PLAINTEXT)?;
+    let carrier_bytes = cursor.length_prefixed(69_616)?;
     let carrier = super::decode_carrier(carrier_bytes)?;
     if side != expected_side || &carrier != expected_carrier {
         return Err(CredentialV2Error::Profile);
@@ -549,7 +550,7 @@ fn decode_inner(
             let content_hash = cursor.array()?;
             let bytes = match cursor.byte()? {
                 0 => None,
-                1 => Some(cursor.length_prefixed(MAX_CIPHERTEXT)?.to_vec()),
+                1 => Some(cursor.length_prefixed(69_632)?.to_vec()),
                 _ => return Err(CredentialV2Error::Schema),
             };
             if let Some(bytes) = bytes.as_ref() {
@@ -571,7 +572,7 @@ fn decode_inner(
         }
         _ => return Err(CredentialV2Error::Schema),
     };
-    let verifier_state = cursor.length_prefixed_allow_empty(MAX_PLAINTEXT)?;
+    let verifier_state = cursor.length_prefixed_allow_empty(69_616)?;
     body_verifier.restore_checkpoint_state(verifier_state)?;
     let generation = cursor.u64()?;
     let nonce = cursor.array()?;
@@ -635,9 +636,7 @@ fn decode_relay(cursor: &mut ByteCursor<'_>) -> Result<CredentialV2RelayState, C
     };
     let cached_outbound = match cursor.byte()? {
         0 => None,
-        1 => Some(super::decode_frame(
-            cursor.length_prefixed(MAX_CIPHERTEXT)?,
-        )?),
+        1 => Some(super::decode_frame(cursor.length_prefixed(69_632)?)?),
         _ => return Err(CredentialV2Error::Schema),
     };
     if awaiting_ack != cached_outbound.is_some()

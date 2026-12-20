@@ -12,3 +12,4 @@
 
 # macOS Finder metadata
 .DS_Store
+/tools/node_modules/
