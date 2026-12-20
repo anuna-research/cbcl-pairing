@@ -4,8 +4,8 @@ title: Reusable blind pairing
 status: draft
 tier: 1
 mode: reference
-version: 0.5.10-draft
-last-updated: 2026-09-05
+version: 0.5.12-draft
+last-updated: 2026-09-12
 owner-repo: cbcl-pairing
 implementation-status: credential-v1-local-complete; credential-v2-local-complete
 implementation-baseline: 62ef4a968b46b4836374fcee1d78c410f730a7a7
@@ -111,7 +111,7 @@ authority after review.
 - Each membership queues at most 16 frames of at most 69,632 octets under
   [[SPEC-001-reusable-blind-pairing#NFR-002]] and
   [[SPEC-001-reusable-blind-pairing#NFR-004]].
-- Credential/v1 mailbox lifetime remains 60–600 seconds under
+- Credential/v1 mailbox lifetime is 60–86,400 seconds under
   [[SPEC-001-reusable-blind-pairing#NFR-005]].
 - A maximum-size wire message completes recognition within 100 milliseconds
   under [[SPEC-001-reusable-blind-pairing#NFR-009]].
@@ -523,7 +523,7 @@ Trace:
 
 ### NFR-005: Mailbox lifetime is bounded
 
-Each credential/v1 mailbox lifetime SHALL be between 60 and 600 seconds. Its
+Each credential/v1 mailbox lifetime SHALL be between 60 and 86,400 seconds. Its
 default is 600 seconds. Credential/v2 follows
 [[SPEC-001-reusable-blind-pairing#NFR-023]]. Allocation returns the immutable
 absolute expiry for either version.
@@ -708,6 +708,9 @@ information, fragment, or non-root path.
 Locator mode 0 carries a 32-octet mailbox identifier. Locator mode 1 carries a
 numeric nameplate in `0..999999999`. A nameplate contributes no secret entropy.
 The reference shell rejection-samples a uniform value from this exact range.
+An operator shell may instead select the smallest unused positive nameplate.
+Selection and allocation share the relay lock after expiry sweep. Retained
+tombstones reserve their names until original expiry; existing locators are not rewritten.
 
 The invitation never enters the relay as one object. Carrier decoding yields
 exact PRS octets without normalization or case folding.
@@ -1621,7 +1624,7 @@ claimed-v2 = {
 
 An omitted `ttl-seconds` in `allocate-v2` selects 900 seconds. Any other
 credential/v2 value refuses before mailbox allocation. Credential/v1 keeps its
-60-through-600 range and 600-second default unchanged.
+60-through-86,400 range and 600-second default.
 
 The committed schema contains one closed client union and one closed server
 union. Duplicate keys, extras, trailing bytes, and non-canonical encoding
@@ -1742,7 +1745,7 @@ credential-v2-object = credential-v2-control-object / credential-v2-large-object
 
 credential-v2-control-object = {
   0: 2,
-  1: 1..8,
+  1: 1..8 / 11,
   2: bstr .size 32,
   3: 1..2048,
   4: bstr .size 4096
@@ -1771,10 +1774,34 @@ Field 1 assigns exactly one integer to each kind:
 8  final-decline
 9  payload
 10 receipt
+11 account-select
 ```
 
 No list order, enum declaration order, caller value, or version-1 assignment
 can replace this table.
+
+`account-select` (cbcl-bus [[SPEC-080-selfsame-account-continuity]] CON-001)
+is the one object admitted before the Offer. The claimant sends it exactly
+once, at `begin`; the endpoint moves to `account-selected`, from which only an
+Offer advances. It carries the fixed pre-intent digest
+`SHA-256("cbcl-pairing credential/v2 account-select intent/v1")`, which the
+endpoint checks and never adopts as the ceremony intent, and this
+deterministic-CBOR body bound to the carrier ceremony and the recognised
+application:
+
+```cddl
+credential-v2-account-select-body = [
+  "selfsame-account-select/v1",
+  bstr .size 32,           ; carrierCeremonyId
+  tstr .size (1..2048),    ; applicationId, equal to the carrier's application context
+  [ 0 ] / [ 1, bstr .size 32 ]   ; new account / existing account scope
+]
+```
+
+A second selection, one after an Offer, one from the allocator, one for another
+ceremony or application, or one under another digest refuses and is terminal.
+An allocator checkpoint at `account-selected` records the selection as its last
+object with no intent; a claimant never checkpoints there.
 
 Only `offer`, `payload`, and `receipt` use the large arm. Every other kind uses
 the control arm. The receipt needs the large arm for the closed signed hub
@@ -2174,7 +2201,7 @@ before response. Restart yields exactly pending or claimed state.
 Inspect snapshots, stores, heap retention, logs, metrics, traces, and errors.
 No claim bearer survives, and no commitment survives successful admission.
 
-For credential/v1, accept lifetimes 60 and 600 and refuse 59 and 601. Require
+For credential/v1, accept lifetimes 60, 600, 65,536, and 86,400; refuse 59 and 86,401. Require
 the unchanged 600-second default. For credential/v2, accept only 900. Refuse
 599, 600, 899, and 901. Require the 900-second default and immutable returned
 expiry. Re-run version-1 wire vectors byte-identically.
@@ -2230,7 +2257,7 @@ Accept control lengths 1, 23, 24, 255, 256, 2,047, and 2,048. Refuse 0, 2,049,
 Accept large lengths through 62,000 and refuse 62,001. Require exact encoded
 object lengths for every integer-head boundary.
 
-Require kind integers 0 through 10 to map exactly to CON-028's table. Require
+Require kind integers 0 through 11 to map exactly to CON-028's table. Require
 offer 0, payload 9, and receipt 10 to use only the large arm. Require every
 other kind to use only the control arm. A receipt encoded as control, a
 permuted kind assignment, or an integer outside its arm refuses.
@@ -2348,7 +2375,7 @@ Two independent implementations consume only the current parent. They
 reproduce the thirteen-member public context, `TH`, and `PRK`. They reproduce
 all seven HKDF outputs, both Finished values, and every directional nonce. They
 also reproduce exact AAD bytes, sealed frames, content hashes, and predecessors.
-They assign the eleven object kinds exactly to integers 0 through 10.
+They assign the twelve object kinds exactly to integers 0 through 11.
 They also reproduce the exact checkpoint-key info, extract, expand, and
 32-octet output for both endpoint roles.
 
@@ -2500,6 +2527,12 @@ explicit legacy input retain their encodings; old clients cannot consume SSPAIR1
   The credential/v2 protocol bytes and checkpoint rules remain unchanged. No
   production action is authorized.
 
+- 0.5.11-draft — adds the `account-select` object (kind 11) admitted once
+  before the Offer, its body language, the `account-selected` endpoint phase
+  and its allocator checkpoint projection, for cbcl-bus SPEC-080 account
+  continuity. Every existing kind, arm, digest and checkpoint byte is
+  unchanged. No production action is authorized.
+
 - 0.5.4-draft — limits null checkpoint expiry to the claimant after durable
   payload send. The allocator keeps its numeric expiry and defers post-expiry
   status recovery to browser-owned hub state. No production action is
@@ -2536,3 +2569,14 @@ explicit legacy input retain their encodings; old clients cannot consume SSPAIR1
   production holds.
 
 </details>
+
+## Handoff lifetime clarification — 2026-09-12
+
+Owner direction restores the previously deployed short-nameplate and day-long
+Handoff behavior. This amendment corrects stale prose after the implementation
+merged in `05480d8`; it does not change protocol code.
+[[SPEC-001-reusable-blind-pairing#NFR-005]], [[SPEC-001-reusable-blind-pairing#CON-026]],
+and [[SPEC-001-reusable-blind-pairing#TEST-060]] now describe the accepted v1 bounds.
+Credential/v2 retains exactly 900 seconds. Existing wire integer encoding is unchanged.
+Evidence: `tests/mailbox.rs`, `tests/recognition.rs`, `tests/relay_service.rs`;
+independent review and executed checks are recorded with the restoration change.
